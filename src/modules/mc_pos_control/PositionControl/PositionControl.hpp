@@ -202,6 +202,9 @@ public:
 	bool smcPositionReferenceValid() const { return _smc_position_reference_valid; }
 	bool smcPositionReferenceSaturated() const { return _smc_position_reference_saturated; }
 
+    // Equivalent PX4 takeoff-ramp gain for velocity-mode SMC Z.
+    float getSmcTakeoffRampEquivalentGain() const;
+
 	/**
 	 * All setpoints are set to NAN (uncontrolled). Timestampt zero.
 	 */

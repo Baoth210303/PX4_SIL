@@ -203,6 +203,58 @@ void PositionControl::_velocityControl(const float dt)
 	_vel_int += vel_error.emult(_gain_vel_i) * dt;
 }
 
+float PositionControl::getSmcTakeoffRampEquivalentGain() const
+{
+    // TakeoffHandling expects v_ramp_initial = -g / gain.
+    //
+    // In NED and velocity-only SMC:
+    //
+    // a_cmd,z = (lambda_z + K_z)*vz_sp
+    //           + eta_z*tanh(rho_z*vz_sp).
+    //
+    // Assume vz=0, ez=0, and a_ff,z=0.
+    // Solve a_cmd,z = +g so initial thrust is near zero.
+
+    const float linear_gain = _smc_lambda(2) + _smc_k(2);
+    const float switching_gain = _smc_eta(2);
+    const float slope = _smc_rho(2);
+
+    if (!PX4_ISFINITE(linear_gain)
+        || !PX4_ISFINITE(switching_gain)
+        || !PX4_ISFINITE(slope)
+        || linear_gain <= 0.f
+        || switching_gain < 0.f
+        || slope < 0.f) {
+
+        return 1.f;
+    }
+
+    float low = 0.f;
+    float high = CONSTANTS_ONE_G / linear_gain;
+
+    // Bisection method
+    for (int i = 0; i < 24; i++) {
+
+        const float mid = 0.5f * (low + high);
+
+        const float a_mid =
+            linear_gain * mid
+            + switching_gain * tanhf(slope * mid);
+
+        if (a_mid < CONSTANTS_ONE_G) {
+            low = mid;
+
+        } else {
+            high = mid;
+        }
+    }
+
+    const float vz_sp_initial = 0.5f * (low + high);
+
+    return CONSTANTS_ONE_G
+           / math::max(vz_sp_initial, 0.01f);
+}
+
 void PositionControl::_smcPositionVelocityControl(const float dt)
 {
 	/*
@@ -214,6 +266,51 @@ void PositionControl::_smcPositionVelocityControl(const float dt)
 	 *
 	 * NAN means that particular setpoint component is not commanded.
 	 */
+    // =====================================================
+    // PX4 TAKEOFF RAMP - SMC Z INTEGRATION
+    // =====================================================
+    //
+    // PX4 uses NED coordinates:
+    // Positive Z velocity means downward motion.
+    //
+    // During early takeoff ramp, _lim_vel_up is negative.
+    // Therefore -_lim_vel_up becomes a positive velocity
+    // setpoint used to progressively increase thrust.
+    //
+    // The initial ramp lower bound can be larger than
+    // the normal descent speed limit.
+    //
+    // =====================================================
+
+    if (PX4_ISFINITE(_lim_vel_up)
+        && PX4_ISFINITE(_lim_vel_down)) {
+
+        if (_lim_vel_up < 0.f) {
+
+            const float min_vz_ramp = -_lim_vel_up;
+
+            if (PX4_ISFINITE(_vel_sp(2))) {
+
+                _vel_sp(2) = math::max(
+                    _vel_sp(2),
+                    min_vz_ramp
+                );
+
+            } else if (PX4_ISFINITE(_pos_sp(2))) {
+
+                _vel_sp(2) = min_vz_ramp;
+            }
+
+        } else if (PX4_ISFINITE(_vel_sp(2))) {
+
+            _vel_sp(2) = math::constrain(
+                _vel_sp(2),
+                -_lim_vel_up,
+                _lim_vel_down
+            );
+        }
+    }
+
 	Vector3f e{};
 	Vector3f e_dot{};
 	Vector3f acc_ff = _acc_sp;
