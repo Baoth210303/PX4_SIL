@@ -124,7 +124,18 @@ public:
 	 * Set the normalized hover thrust
 	 * @param hover_thrust [HOVER_THRUST_MIN, HOVER_THRUST_MAX] with which the vehicle hovers not accelerating down or up with level orientation
 	 */
-	void setHoverThrust(const float hover_thrust) { _hover_thrust = math::constrain(hover_thrust, HOVER_THRUST_MIN, HOVER_THRUST_MAX); }
+	void setHoverThrust(const float hover_thrust)
+	{
+		_hover_thrust = math::constrain(
+			hover_thrust,
+			HOVER_THRUST_MIN,
+			HOVER_THRUST_MAX
+		);
+
+		// Reset SMC HTE target when PX4 selects
+		// a configured hover thrust value.
+		_smc_hover_thrust_target = _hover_thrust;
+	}
 
 	/**
 	 * Update the hover thrust without immediately affecting the output
@@ -132,6 +143,14 @@ public:
 	 * of the hover thrust signal directly to the output of the controller.
 	 */
 	void updateHoverThrust(const float hover_thrust_new);
+
+	// Full SMC: receive HTE target without changing
+	// the hover thrust parameter immediately.
+	void setSmcHoverThrustTarget(
+		const float hover_thrust_new);
+
+	// Advance HTE slew once per PX4 control cycle.
+	void advanceSmcHoverThrust(const float dt);
 
 	/**
 	 * Pass the current vehicle state to the controller
@@ -261,6 +280,9 @@ private:
 	float _lim_tilt{}; ///< Maximum tilt from level the output attitude is allowed to have
 
 	float _hover_thrust{}; ///< Thrust [HOVER_THRUST_MIN, HOVER_THRUST_MAX] with which the vehicle hovers not accelerating down or up with level orientation
+
+	// HTE target applied gradually by the Full SMC loop.
+	float _smc_hover_thrust_target{};
 	bool _decouple_horizontal_and_vertical_acceleration{true}; ///< Ignore vertical acceleration setpoint to remove its effect on the tilt setpoint
 
 	// States

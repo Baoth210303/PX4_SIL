@@ -425,7 +425,7 @@ void MulticopterPositionControl::Run()
 
 			if (_hover_thrust_estimate_sub.update(&hte)) {
 				if (hte.valid) {
-					_control.updateHoverThrust(hte.hover_thrust);
+					_control.setSmcHoverThrustTarget(hte.hover_thrust);
 				}
 			}
 		}
@@ -573,6 +573,7 @@ void MulticopterPositionControl::Run()
 			}
 
 			_control.setState(states);
+			_control.advanceSmcHoverThrust(dt);
 
 			const hrt_abstime now = hrt_absolute_time();
 

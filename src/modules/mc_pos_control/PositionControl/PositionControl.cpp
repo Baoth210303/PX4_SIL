@@ -91,6 +91,50 @@ void PositionControl::updateHoverThrust(const float hover_thrust_new)
 
 }
 
+void PositionControl::setSmcHoverThrustTarget(
+    const float hover_thrust_new)
+{
+	if (PX4_ISFINITE(hover_thrust_new)) {
+
+		_smc_hover_thrust_target = math::constrain(
+			hover_thrust_new,
+			HOVER_THRUST_MIN,
+			HOVER_THRUST_MAX
+		);
+	}
+}
+
+void PositionControl::advanceSmcHoverThrust(const float dt)
+{
+	// =====================================================
+	// Full SMC - HTE slew-rate limiting
+	//
+	// Limit only the HTE-induced change in hover thrust.
+	// Keep the SMC law, PX4 acceleration-to-thrust
+	// conversion, and thrust saturation unchanged.
+	// =====================================================
+
+	if (PX4_ISFINITE(dt)
+	    && dt > 0.f
+	    && dt < 0.1f
+	    && PX4_ISFINITE(_hover_thrust)
+	    && PX4_ISFINITE(_smc_hover_thrust_target)) {
+
+		constexpr float hover_thrust_rate_per_s = 0.10f;
+
+		const float max_step =
+			hover_thrust_rate_per_s * dt;
+
+		const float delta = math::constrain(
+			_smc_hover_thrust_target - _hover_thrust,
+			-max_step,
+			max_step
+		);
+
+		_hover_thrust += delta;
+	}
+}
+
 void PositionControl::setState(const PositionControlStates &states)
 {
 	_pos = states.position;
